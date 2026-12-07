@@ -41,6 +41,9 @@ properties:
     maxItems: 1
     description: The AXI AD404x data capture core.
 
+  reset-gpios:
+    maxItems: 1
+
   adi,num-lanes:
     description:
       Number of lanes on which the data is sent on the output.
@@ -73,6 +76,8 @@ unevaluatedProperties: false
 
 examples:
   - |
+    #include <dt-bindings/gpio/gpio.h>
+
     spi {
         #address-cells = <1>;
         #size-cells = <0>;
@@ -84,6 +89,7 @@ examples:
             clocks = <&cnv_clk>;
             clock-names = "cnv";
             io-backends = <&iio_backend>;
+            reset-gpios = <&gpio 110 GPIO_ACTIVE_LOW>;
             adi,num-lanes = <1>;
             adi,output-sel = "adc-filt";
         };
