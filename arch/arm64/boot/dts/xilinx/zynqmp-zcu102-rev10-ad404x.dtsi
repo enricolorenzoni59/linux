@@ -8,6 +8,7 @@
  */
 
 #include "zynqmp-zcu102-rev1.0.dts"
+#include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 
 &i2c1 {
@@ -97,36 +98,31 @@
 		compatible = "adi,one-bit-adc-dac";
 		#address-cells = <1>;
 		#size-cells = <0>;
-		out-gpios = <&gpio 110 1>, <&gpio 115 1>, <&gpio 111 1>,
-			    <&gpio 112 1>, <&gpio 113 1>, <&gpio 114 1>;
+		out-gpios = <&gpio 115 1>, <&gpio 111 1>, <&gpio 112 1>,
+			    <&gpio 113 1>, <&gpio 114 1>;
 
 		channel@0 {
 			reg = <0>;
-			label = "fmc0_reset_n";
+			label = "clk_srcs_sel";
 		};
 
 		channel@1 {
 			reg = <1>;
-			label = "clk_srcs_sel";
+			label = "adc_gpio0";
 		};
 
 		channel@2 {
 			reg = <2>;
-			label = "adc_gpio0";
+			label = "adc_gpio1";
 		};
 
 		channel@3 {
 			reg = <3>;
-			label = "adc_gpio1";
+			label = "adc_gpio2";
 		};
 
 		channel@4 {
 			reg = <4>;
-			label = "adc_gpio2";
-		};
-
-		channel@5 {
-			reg = <5>;
 			label = "adc_gpio3";
 		};
 	};
@@ -146,6 +142,7 @@
 		clocks = <&sampling_clock>;
 		clock-names = "cnv";
 		io-backends = <&iio_backend>;
+		reset-gpios = <&gpio 110 GPIO_ACTIVE_LOW>;
 		adi,num-lanes = <1>;
 	};
 };
