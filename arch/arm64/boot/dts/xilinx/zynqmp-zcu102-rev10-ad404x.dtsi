@@ -26,10 +26,25 @@
 };
 
 / {
-	adf4350_clkin: clock-adf4350-clkin {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <25000000>;
+	/* Keep the PL clocks enabled, as the HDL uses all of them */
+	fclk0 {
+		compatible = "xlnx,fclk";
+		clocks = <&zynqmp_clk 71>;
+	};
+
+	fclk1 {
+		compatible = "xlnx,fclk";
+		clocks = <&zynqmp_clk 72>;
+	};
+
+	fclk2 {
+		compatible = "xlnx,fclk";
+		clocks = <&zynqmp_clk 73>;
+	};
+
+	fclk3 {
+		compatible = "xlnx,fclk";
+		clocks = <&zynqmp_clk 74>;
 	};
 
 	fpga_axi: fpga-axi@0 {
@@ -44,7 +59,7 @@
 			reg = <0x84a30000 0x10000>;
 			#dma-cells = <1>;
 			interrupts = <0 109 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&zynqmp_clk 73>;
+			clocks = <&zynqmp_clk 72>;
 
 			adi,channels {
 				#size-cells = <0>;
@@ -58,6 +73,14 @@
 					adi,destination-bus-type = <0>;
 				};
 			};
+		};
+
+		sampling_clock: clock-controller@84a70000 {
+			compatible = "adi,zynqmp-axi-clkgen-2.00.a";
+			reg = <0x84a70000 0x10000>;
+			#clock-cells = <0>;
+			clocks = <&zynqmp_clk 71>, <&zynqmp_clk 71>;
+			clock-names = "clkin1", "s_axi_aclk";
 		};
 
 		iio_backend: axi-adc@84a00000 {
@@ -109,13 +132,18 @@
 	};
 };
 
+/* The USER Si570 is the device clock when clk_srcs_sel is set */
+&si570_1 {
+	clock-frequency = <20000000>;
+};
+
 &spi0 {
 	status = "okay";
 
 	adc: adc@0 {
 		reg = <0>;
 		spi-max-frequency = <10000000>;
-		clocks = <&adf4350_clkin>;
+		clocks = <&sampling_clock>;
 		clock-names = "cnv";
 		io-backends = <&iio_backend>;
 		adi,num-lanes = <1>;
