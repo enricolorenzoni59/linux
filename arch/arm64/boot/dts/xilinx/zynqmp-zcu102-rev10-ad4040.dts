@@ -9,4 +9,5 @@
 
 &adc {
 	compatible = "adi,ad4040";
+	adi,output-sel = "adc-filt";
 };
