@@ -11,8 +11,10 @@
 #include <linux/cleanup.h>
 #include <linux/clk.h>
 #include <linux/debugfs.h>
+#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/err.h>
+#include <linux/gpio/consumer.h>
 #include <linux/iio/backend.h>
 #include <linux/iio/iio.h>
 #include <linux/log2.h>
@@ -53,6 +55,7 @@
 #define AD4040_SYNC_TIMEOUT_US				10000
 #define AD4040_POWER_UP_SLEEP_US			1000
 #define AD4040_POWER_UP_TIMEOUT_US			100000
+#define AD4040_RESET_PULSE_US				10
 
 enum ad4040_output_sel {
 	AD4040_OUTPUT_SEL_ADC_CONV,
@@ -479,6 +482,17 @@ static int ad4040_setup_output(struct ad4040_state *st)
 					     ilog2(rate)));
 }
 
+static int ad4040_wait_power_up(struct ad4040_state *st)
+{
+	unsigned int status;
+
+	return regmap_read_poll_timeout(st->regmap, AD4040_REG_ANALOG_STATUS,
+					status,
+					status & AD4040_ANALOG_STATUS_POWER_UP,
+					AD4040_POWER_UP_SLEEP_US,
+					AD4040_POWER_UP_TIMEOUT_US);
+}
+
 /*
  * Reset all registers but INTERFACE_CONFIG_A to their defaults. The reset is
  * sent with the current instruction length and brings the device back to long
@@ -486,7 +500,6 @@ static int ad4040_setup_output(struct ad4040_state *st)
  */
 static int ad4040_soft_reset(struct ad4040_state *st)
 {
-	unsigned int status;
 	int ret;
 
 	guard(mutex)(&st->lock);
@@ -500,16 +513,37 @@ static int ad4040_soft_reset(struct ad4040_state *st)
 		st->short_instruction = false;
 	}
 
-	ret = regmap_read_poll_timeout(st->regmap, AD4040_REG_ANALOG_STATUS,
-				       status,
-				       status & AD4040_ANALOG_STATUS_POWER_UP,
-				       AD4040_POWER_UP_SLEEP_US,
-				       AD4040_POWER_UP_TIMEOUT_US);
+	ret = ad4040_wait_power_up(st);
 	if (ret)
 		return ret;
 
 	/* The reset also restored the output mode and the decimation rate */
 	return ad4040_setup_output(st);
+}
+
+/* The device comes out of reset using long instructions */
+static int ad4040_hw_reset(struct ad4040_state *st)
+{
+	struct device *dev = &st->spi->dev;
+	struct gpio_desc *reset;
+	int ret;
+
+	reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
+	if (IS_ERR(reset))
+		return dev_err_probe(dev, PTR_ERR(reset),
+				     "failed to get reset GPIO\n");
+
+	if (!reset)
+		return 0;
+
+	fsleep(AD4040_RESET_PULSE_US);
+	gpiod_set_value_cansleep(reset, 0);
+
+	ret = ad4040_wait_power_up(st);
+	if (ret)
+		return dev_err_probe(dev, ret, "device not ready after reset\n");
+
+	return 0;
 }
 
 static int ad4040_debugfs_lvds_sync_set(void *arg, u64 val)
@@ -662,6 +696,10 @@ static int ad4040_probe(struct spi_device *spi)
 				     "failed to get conversion clock\n");
 
 	st->clk_rate = clk_get_rate(clk);
+
+	ret = ad4040_hw_reset(st);
+	if (ret)
+		return ret;
 
 	st->back = devm_iio_backend_get(dev, NULL);
 	if (IS_ERR(st->back))
