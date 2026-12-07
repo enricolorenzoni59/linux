@@ -479,10 +479,9 @@ static int ad4040_setup_output(struct ad4040_state *st)
 }
 
 /*
- * Reset all registers but INTERFACE_CONFIG_A to their defaults, then switch
- * to long instructions to reach the test mode, calibration and NVM registers.
- * The reset is sent with the current instruction length and brings the device
- * back to short instructions.
+ * Reset all registers but INTERFACE_CONFIG_A to their defaults. The reset is
+ * sent with the current instruction length and brings the device back to long
+ * instructions.
  */
 static int ad4040_soft_reset(struct ad4040_state *st)
 {
@@ -497,7 +496,7 @@ static int ad4040_soft_reset(struct ad4040_state *st)
 		if (ret)
 			return ret;
 
-		st->short_instruction = true;
+		st->short_instruction = false;
 	}
 
 	ret = regmap_read_poll_timeout(st->regmap, AD4040_REG_ANALOG_STATUS,
@@ -505,10 +504,6 @@ static int ad4040_soft_reset(struct ad4040_state *st)
 				       status & AD4040_ANALOG_STATUS_POWER_UP,
 				       AD4040_POWER_UP_SLEEP_US,
 				       AD4040_POWER_UP_TIMEOUT_US);
-	if (ret)
-		return ret;
-
-	ret = ad4040_set_short_instruction(st, false);
 	if (ret)
 		return ret;
 
