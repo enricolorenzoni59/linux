@@ -145,11 +145,15 @@ static int ad4040_spi_reg_write(void *context, unsigned int reg,
 	return spi_write_then_read(st->spi, tx, 3, NULL, 0);
 }
 
+/*
+ * A read returns the register addressed by the previous read, so send the read
+ * twice and keep the second answer.
+ */
 static int ad4040_spi_reg_read(void *context, unsigned int reg,
 			       unsigned int *val)
 {
 	struct ad4040_state *st = context;
-	unsigned int tx_len;
+	unsigned int tx_len, i;
 	u8 tx[2], rx;
 	int ret;
 
@@ -164,9 +168,11 @@ static int ad4040_spi_reg_read(void *context, unsigned int reg,
 		tx_len = 2;
 	}
 
-	ret = spi_write_then_read(st->spi, tx, tx_len, &rx, 1);
-	if (ret)
-		return ret;
+	for (i = 0; i < 2; i++) {
+		ret = spi_write_then_read(st->spi, tx, tx_len, &rx, 1);
+		if (ret)
+			return ret;
+	}
 
 	*val = rx;
 
@@ -393,11 +399,6 @@ static int ad4040_lvds_sync(struct ad4040_state *st)
 	int ret, ret2;
 
 	guard(mutex)(&st->lock);
-
-	/* The bring-up sequence discards the first read of this register */
-	ret = regmap_read(st->regmap, AD4040_REG_TEST_PATTERN, &pattern);
-	if (ret)
-		return ret;
 
 	ret = regmap_read(st->regmap, AD4040_REG_TEST_PATTERN, &pattern);
 	if (ret)
