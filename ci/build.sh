@@ -561,9 +561,34 @@ compile_many_devicetrees() {
 	return $err
 }
 
+# Fetch the newest microblaze rootfs built from main by br2-external.
+# The Cloudsmith package is a zip of the Buildroot output/images directory.
+# The repository is public, so no token is sent (the CI token is scoped to
+# other repositories and gets rejected).
+_get_microblaze_rootfs() {
+	local org_repository="${1-adi/br2-external}"
+	local name="microblaze_adi_rootfs_defconfig"
+	local version tmpdir url
+
+	source "$(dirname "${BASH_SOURCE[0]}")/download_artifacts.sh"
+
+	version=$(_get_first_result_version "" "$org_repository" "name:^${name}\$+tag:refs/heads/main")
+	[[ -n "$version" ]] || { echo "::error ::microblaze rootfs: no '$name' package found in $org_repository."; return 1; }
+
+	url="https://dl.cloudsmith.io/public/$org_repository/raw/versions/$version/$name"
+	tmpdir=$(mktemp -d)
+	if ! curl -sfL -o "$tmpdir/rootfs.zip" "$url" ||
+	   ! unzip -p "$tmpdir/rootfs.zip" rootfs.cpio.gz > rootfs.cpio.gz; then
+		rm -rf "$tmpdir" rootfs.cpio.gz
+		echo "::error ::microblaze rootfs: failed to download or unpack $url"
+		return 1
+	fi
+	rm -rf "$tmpdir"
+}
+
 prepare_compile_kernel() {
 	if [[ "$ARCH" == "microblaze" ]]; then
-		wget https://swdownloads.analog.com/cse/microblaze/rootfs/rootfs.cpio.gz -O rootfs.cpio.gz
+		_get_microblaze_rootfs || return 1
 		# Create 'empty' devicetree.
 		printf "/dts-v1/;\n\n/ { };\n" > arch/$ARCH/boot/dts/generic.dts
 	elif [[ "$ARCH" == "nios2" ]]; then
